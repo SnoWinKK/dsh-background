@@ -34,7 +34,11 @@ dsh plugin --profile <profile> add .
 
 然后**重启 DSH**。`dsh plugin` 会自动把插件加进 profile 的 bundles，无需手改配置。
 
-> `<profile>` 换成你的 DSH profile 名：桌面壳一般是 `desktop`，官方 `dsh web` 用 `web`。如果重启后没生效，换个 profile 名再试。
+> 💡 **`<profile>` 填什么？**
+> - 用 **Deepseek-Harness-Desktop 桌面版** → 填 `desktop`
+> - 用官方 **`dsh web` 网页版** → 填 `web`
+> - **不确定的话**：打开 `C:\Users\你的用户名\.dsh\profiles` 文件夹，里面的文件夹名就是可用的 profile 名
+> - **填错不会弄坏东西**：只是装进另一套配置。重启后没生效，就换一个名字再跑一次命令
 
 ### 方式 C：手动编辑 profile（不装 dsh CLI）
 
