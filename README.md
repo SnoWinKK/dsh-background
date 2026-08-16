@@ -81,10 +81,8 @@ dsh plugin --profile <profile> add .
 
 ## 结构
 
-- `lib/index.js` — Node 半（空壳，仅挂靠生命周期）
-- `lib/client.js` — Client 半（编译产物，含默认壁纸内嵌）
-- `cordis.patch.yml` — 宿主合成补丁
+- `lib/index.js`
+- `lib/client.js`
+- `cordis.patch.yml` 
 
 ## 许可
-
-MIT。⚠️ `lib/client.js` 内嵌了默认壁纸（base64，仓库自带的壁纸图）——发布前请确认你对该图有分发权，否则请替换为自己有权发布的图。
