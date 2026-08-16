@@ -18,23 +18,23 @@
 
 把这句话发给你的 DSH：
 
-> 帮我安装 dsh-background 插件，代码在 `github:<你的用户名>/dsh-background`
+> 帮我安装 dsh-background 插件，代码在 `github:SnoWinKK/dsh-background`
 
 ### 方式 B：命令安装（需要 `dsh` 和 `pnpm`）
 
 ```powershell
-# 发布到 GitHub 后，直接装：
-dsh plugin --profile <你的profile> add github:<你的用户名>/dsh-background
+# 直接从 GitHub 安装：
+dsh plugin --profile <profile> add github:SnoWinKK/dsh-background
 
-# 或者：clone 下来后用本地文件夹装：
-git clone https://github.com/<你的用户名>/dsh-background
+# 或者：clone 下来后用本地文件夹安装：
+git clone https://github.com/SnoWinKK/dsh-background
 cd dsh-background
-dsh plugin --profile <你的profile> add .
+dsh plugin --profile <profile> add .
 ```
 
 然后**重启 DSH**。`dsh plugin` 会自动把插件加进 profile 的 bundles，无需手改配置。
 
-> `<你的profile>`：桌面壳一般是 `desktop`，官方 `dsh web` 用 `web`。如果重启后没生效，换个 profile 名再试。
+> `<profile>` 换成你的 DSH profile 名：桌面壳一般是 `desktop`，官方 `dsh web` 用 `web`。如果重启后没生效，换个 profile 名再试。
 
 ### 方式 C：手动编辑 profile（不装 dsh CLI）
 
