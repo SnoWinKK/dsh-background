@@ -1,0 +1,4 @@
+# dsh bundle layer: mount the dsh-background plugin.
+- insert:
+    - id: dsh-background
+      name: dsh-background

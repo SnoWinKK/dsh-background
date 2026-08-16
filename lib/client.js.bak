@@ -1,0 +1,315 @@
+window.__ModuleLoader__.load({
+	id: "dsh-background",
+	factory: (require) => {
+		var module = { exports: {} };
+		var exports = module.exports;
+		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+		let react = require("react");
+		let react_jsx_runtime = require("react/jsx-runtime");
+
+		/**
+		 * dsh-background — client half.
+		 *
+		 * Custom wallpaper for the DSH desktop UI. Adds a "自定义背景"
+		 * (Custom background) preference row to Settings → General, plus a
+		 * `/background` slash command. The chosen image is embedded as a data
+		 * URL and persisted in localStorage (the durable Electron store under
+		 * AppData). Applied to the app frame behind the conversation column.
+		 */
+
+		const LS_KEY = "dsh-background:image";
+		const LS_OVERLAY = "dsh-background:overlay";
+		const STYLE_ID = "dsh-background/styles";
+		const NS = "dsh-background";
+
+		/** Default overlay when nothing is stored anywhere. */
+		const DEFAULT_OVERLAY = 0.35;
+
+		// 0dsh-css block: settings row styling (mirrors the Appearance row look).
+		const css = ".dshbg_group{border-bottom:1px solid var(--dsw-alias-border-l2);flex-direction:column;gap:8px;padding:16px 0;display:flex}.dshbg_title{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}.dshbg_status{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}.dshbg_actions{flex-wrap:wrap;align-items:center;gap:8px;display:flex}.dshbg_btn{box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);font:inherit;color:var(--dsw-alias-label-primary);cursor:pointer;background:0 0;border-radius:10px;justify-content:center;align-items:center;gap:6px;padding:7px 14px;font-size:13px;line-height:20px;display:inline-flex}.dshbg_btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}.dshbg_btn:disabled{opacity:.45;cursor:default}.dshbg_btnPrimary{border-color:var(--dsw-static-neutral-bluish-400);background:var(--dsw-alias-bg-module-platform)}";
+		const tagId = "dsh-background/styles-settings";
+		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
+			const tag = document.createElement("style");
+			tag.dataset.plugin = "dsh-background";
+			tag.dataset.pluginCss = tagId;
+			tag.textContent = css;
+			document.head.appendChild(tag);
+		}
+		const cssMap = {
+			"group": "dshbg_group",
+			"title": "dshbg_title",
+			"status": "dshbg_status",
+			"actions": "dshbg_actions",
+			"btn": "dshbg_btn",
+			"btnPrimary": "dshbg_btnPrimary"
+		};
+
+		/** Read the current background image source (config > localStorage). */
+		function currentImage(config) {
+			if (typeof config?.image === "string" && config.image.length > 0) return config.image;
+			try {
+				return localStorage.getItem(LS_KEY) ?? null;
+			} catch {
+				return null;
+			}
+		}
+
+		/** Read the overlay strength (config > localStorage > default). */
+		function currentOverlay(config) {
+			const cfg = Number(config?.overlay);
+			if (Number.isFinite(cfg) && cfg >= 0 && cfg <= 1) return cfg;
+			try {
+				const stored = Number(localStorage.getItem(LS_OVERLAY));
+				return Number.isFinite(stored) && stored >= 0 && stored <= 1 ? stored : DEFAULT_OVERLAY;
+			} catch {
+				return DEFAULT_OVERLAY;
+			}
+		}
+
+		/** (Re)inject the background stylesheet for the given source + overlay. */
+		function applyBackground(image, overlay) {
+			let tag = document.getElementById(STYLE_ID);
+			if (tag === null) {
+				tag = document.createElement("style");
+				tag.id = STYLE_ID;
+				tag.dataset.plugin = "dsh-background";
+				document.head.appendChild(tag);
+			}
+			if (!image) {
+				tag.textContent = "";
+				return;
+			}
+			const esc = (value) => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+			const url = `url("${esc(image)}")`;
+			// Match the layout frame by its known class, plus broad fallbacks so
+			// the wallpaper applies even if the class hash differs at runtime.
+			// The frame has no background color of its own on the center column,
+			// so the image shows through; surfaces get translucent overlays.
+			tag.textContent = [
+				`html,body{background-image:${url} !important;background-size:cover !important;background-position:center !important;background-repeat:no-repeat !important;background-attachment:fixed !important}`,
+				`.pI_x6G_frame,div[class*="_frame"],div[class*="frame"]{background-image:${url} !important;background-size:cover !important;background-position:center !important;background-repeat:no-repeat !important}`,
+				`.pI_x6G_centerCol,div[class*="_centerCol"]{background:rgba(0,0,0,${overlay}) !important}`,
+				`.pI_x6G_sidebarCol,div[class*="_sidebarCol"]{background:rgba(0,0,0,${overlay * 0.85}) !important}`,
+				`.pI_x6G_detailsCol,div[class*="_detailsCol"]{background:rgba(0,0,0,${overlay * 0.6}) !important}`
+			].join("\n");
+		}
+
+		/** Read one chosen File as a data URL. */
+		function readAsDataURL(file) {
+			return new Promise((resolve, reject) => {
+				const reader = new FileReader();
+				reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+				reader.onerror = () => reject(new Error("读取图片失败"));
+				reader.onabort = () => reject(new Error("读取已取消"));
+				reader.readAsDataURL(file);
+			});
+		}
+
+		/** Persist one background field to localStorage. */
+		function persist(field, value) {
+			try {
+				if (value === null || value === void 0) localStorage.removeItem(`dsh-background:${field}`);
+				else localStorage.setItem(`dsh-background:${field}`, String(value));
+			} catch {}
+		}
+
+		/** Open the file picker and set a new background. */
+		function pickImage(onDone) {
+			const input = document.createElement("input");
+			input.type = "file";
+			input.accept = "image/png,image/jpeg,image/webp,image/gif";
+			input.style.display = "none";
+			input.addEventListener("change", async () => {
+				const file = input.files?.[0];
+				input.value = "";
+				if (!file) return;
+				try {
+					if (file.size > 8 * 1024 * 1024) {
+						alert("图片过大（>8MB），请选择更小的图片。");
+						return;
+					}
+					const dataUrl = await readAsDataURL(file);
+					if (!dataUrl) return;
+					persist("image", dataUrl);
+					persist("overlay", currentOverlay({}));
+					applyBackground(dataUrl, currentOverlay({}));
+					onDone?.();
+				} catch (error) {
+					alert(error instanceof Error ? error.message : String(error));
+				}
+			});
+			document.body.appendChild(input);
+			input.click();
+		}
+
+		/**
+		 * BackgroundRow: the Settings → General preference row. Shows the
+		 * current background state and four actions (pick / darken / brighten /
+		 * clear). Row-internal state mirrors localStorage so the status line
+		 * stays current after each action.
+		 */
+		function BackgroundRow(props) {
+			const [image, setImage] = react.useState(() => currentImage(props?.config) ?? null);
+			const [overlay, setOverlay] = react.useState(() => currentOverlay(props?.config));
+
+			const refresh = react.useCallback(() => {
+				setImage(currentImage(props?.config) ?? null);
+				setOverlay(currentOverlay(props?.config));
+			}, [props?.config]);
+
+			const onPick = react.useCallback(() => {
+				pickImage(refresh);
+			}, [refresh]);
+
+			const onClear = react.useCallback(() => {
+				persist("image", null);
+				persist("overlay", null);
+				applyBackground(null, DEFAULT_OVERLAY);
+				refresh();
+			}, [refresh]);
+
+			const onDark = react.useCallback(() => {
+				persist("overlay", 0.55);
+				applyBackground(currentImage(props?.config), 0.55);
+				refresh();
+			}, [props?.config, refresh]);
+
+			const onBright = react.useCallback(() => {
+				persist("overlay", 0.25);
+				applyBackground(currentImage(props?.config), 0.25);
+				refresh();
+			}, [props?.config, refresh]);
+
+			const status = image
+				? `已设置背景（遮罩 ${Math.round(overlay * 100)}%）`
+				: "未设置背景（默认纯色）";
+
+			return react_jsx_runtime.jsxs("div", {
+				className: cssMap.group,
+				"data-dshbg-row": true,
+				children: [
+					react_jsx_runtime.jsx("div", { className: cssMap.title, children: "自定义背景" }),
+					react_jsx_runtime.jsx("div", { className: cssMap.status, children: status }),
+					react_jsx_runtime.jsxs("div", {
+						className: cssMap.actions,
+						children: [
+							react_jsx_runtime.jsx("button", {
+								type: "button",
+								className: cssMap.btn + " " + cssMap.btnPrimary,
+								onClick: onPick,
+								children: "🖼️ 选择图片…"
+							}),
+							react_jsx_runtime.jsx("button", {
+								type: "button",
+								className: cssMap.btn,
+								disabled: !image,
+								onClick: onDark,
+								children: "◐ 调暗"
+							}),
+							react_jsx_runtime.jsx("button", {
+								type: "button",
+								className: cssMap.btn,
+								disabled: !image,
+								onClick: onBright,
+								children: "◑ 调亮"
+							}),
+							react_jsx_runtime.jsx("button", {
+								type: "button",
+								className: cssMap.btn,
+								disabled: !image,
+								onClick: onClear,
+								children: "🗑️ 清除"
+							})
+						]
+					})
+				]
+			});
+		}
+
+		/** The `/background` slash command (same actions, menu form). */
+		function backgroundCommand() {
+			return {
+				name: "background",
+				description: "自定义背景：选择一张图片作为桌面端壁纸（永久保存）",
+				available: () => true,
+				ui: {
+					options: async () => [{
+						label: "🖼️ 选择背景图片…",
+						detail: "打开系统文件选择器，支持 PNG / JPG / WebP"
+					}, {
+						label: "🗑️ 清除背景",
+						detail: "恢复默认纯色背景"
+					}, {
+						label: "◐ 背景亮度 30%",
+						detail: "更暗（文字更清晰）"
+					}, {
+						label: "◑ 背景亮度 60%",
+						detail: "更亮（图片更明显）"
+					}],
+					onSelect: async (option) => {
+						const label = String(option?.label ?? "");
+						if (label.includes("选择背景图片")) {
+							pickImage();
+						} else if (label.includes("清除背景")) {
+							persist("image", null);
+							persist("overlay", null);
+							applyBackground(null, DEFAULT_OVERLAY);
+						} else if (label.includes("30%")) {
+							persist("overlay", 0.55);
+							applyBackground(currentImage({}), 0.55);
+						} else if (label.includes("60%")) {
+							persist("overlay", 0.25);
+							applyBackground(currentImage({}), 0.25);
+						}
+					}
+				}
+			};
+		}
+
+		/**
+		 * Client plugin body. Registers the Settings → General background row
+		 * and the `/background` command, and applies the persisted wallpaper on
+		 * boot (deferred until the app frame exists).
+		 * @param ctx - client root context.
+		 * @param config - plugin row config (optional `image` / `overlay`).
+		 */
+		function apply(ctx, config) {
+			// Apply stored/configured background once the frame is mounted; retry
+			// briefly in case the layout plugin mounts after us.
+			const apply = () => {
+				const image = currentImage(config);
+				if (!image) return;
+				if (document.querySelector(".pI_x6G_frame") === null) return false;
+				applyBackground(image, currentOverlay(config));
+				return true;
+			};
+			let attempts = 0;
+			const tryApply = () => {
+				if (apply() || attempts >= 30) return;
+				attempts += 1;
+				setTimeout(tryApply, 250);
+			};
+			tryApply();
+
+			ctx.slots.inject("settings.general.item", () => ctx.slots.register({
+				name: "settings.general.item",
+				id: "background",
+				order: 20,
+				label: "自定义背景",
+				inject: () => ({ config })
+			}, BackgroundRow));
+
+			ctx.inject(["commandUi"], (scope) => {
+				ctx.effect(() => {
+					const contribution = backgroundCommand();
+					return scope.commandUi.register(contribution);
+				}, "dsh-background: register command");
+			});
+		}
+
+		const inject = ["slots", "commandUi"];
+		exports.apply = apply;
+		exports.inject = inject;
+		return module.exports;
+	}
+});
